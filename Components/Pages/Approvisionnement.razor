@@ -1,0 +1,199 @@
+@page "/approvisionnements"
+@using DevoirCSharp.Models
+@using DevoirCSharp.Services
+@inject ApprovisionnementService ApprovisionnementService
+
+<h3>Gestion des Approvisionnements</h3>
+
+<button @onclick="AfficherFormulaireAjout" class="btn btn-primary">Nouvel Approvisionnement</button>
+
+@if (afficherFormulaireAjout)
+{
+    <div class="form-section">
+        <h4>Nouvel Approvisionnement</h4>
+        <EditForm Model="@nouvelApprovisionnement" OnValidSubmit="EnregistrerApprovisionnement">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+
+            <div class="form-group">
+                <label>Date d'approvisionnement</label>
+                <InputDate @bind-Value="nouvelApprovisionnement.Date" class="form-control" />
+            </div>
+            <div class="form-group">
+                <label>Fournisseur</label>
+                <InputSelect @bind-Value="nouvelApprovisionnement.FournisseurId" class="form-control">
+                    @foreach (var fournisseur in fournisseurs)
+                    {
+                        <option value="@fournisseur.Id">@fournisseur.Nom</option>
+                    }
+                </InputSelect>
+            </div>
+            <div class="form-group">
+                <label>Référence</label>
+                <InputText @bind-Value="nouvelApprovisionnement.Référence" class="form-control" />
+            </div>
+
+            <div class="form-group">
+                <label>Article</label>
+                <InputSelect @bind-Value="nouvelArticleId" class="form-control">
+                    @foreach (var article in articles)
+                    {
+                        <option value="@article.Id">@article.Nom</option>
+                    }
+                </InputSelect>
+            </div>
+            <div class="form-group">
+                <label>Quantité</label>
+                <InputNumber @bind-Value="quantite" class="form-control" />
+            </div>
+            <div class="form-group">
+                <label>Prix unitaire (FCFA)</label>
+                <InputNumber @bind-Value="prixUnitaire" class="form-control" />
+            </div>
+            <button type="button" class="btn btn-primary" @onclick="AjouterArticle">Ajouter un article</button>
+
+            <div class="form-group">
+                <h5>Articles ajoutés</h5>
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Article</th>
+                            <th>Quantité</th>
+                            <th>Prix unitaire</th>
+                            <th>Montant</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var article in nouvelApprovisionnement.Articles)
+                        {
+                            <tr>
+                                <td>@article.Nom</td>
+                                <td>@article.Quantité</td>
+                                <td>@article.PrixUnitaire</td>
+                                <td>@(article.Quantité * article.PrixUnitaire)</td>
+                                <td><button type="button" class="btn btn-danger" @onclick="(() => RetirerArticle(article))">Retirer</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="form-group">
+                <label>Montant total (FCFA)</label>
+                <input type="number" class="form-control" value="@montantTotal" readonly />
+            </div>
+
+            <div class="form-group">
+                <label>Observations</label>
+                <InputTextArea @bind-Value="nouvelApprovisionnement.Observations" class="form-control" />
+            </div>
+
+            <div class="form-actions">
+                <button type="button" class="btn btn-secondary" @onclick="Annuler">Annuler</button>
+                <button type="submit" class="btn btn-primary">Enregistrer l'approvisionnement</button>
+            </div>
+        </EditForm>
+    </div>
+}
+
+<div class="filter-section">
+    <label>Du:</label>
+    <input type="date" @bind="dateDebut" />
+    <label>Au:</label>
+    <input type="date" @bind="dateFin" />
+    <button @onclick="FiltrerApprovisionnements">Filtrer</button>
+</div>
+
+<table class="table">
+    <thead>
+        <tr>
+            <th>Référence</th>
+            <th>Date</th>
+            <th>Fournisseur</th>
+            <th>Montant Total</th>
+            <th>Statut</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var appro in approvisionnements)
+        {
+            <tr>
+                <td>@appro.Référence</td>
+                <td>@appro.Date.ToShortDateString()</td>
+                <td>@(appro.Fournisseur?.Nom ?? "N/A")</td>
+                <td>@appro.MontantTotal</td>
+                <td>@appro.Status</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private DateTime dateDebut = DateTime.Now.AddDays(-30);
+    private DateTime dateFin = DateTime.Now;
+    private List<DevoirCSharp.Models.Approvisionnement> approvisionnements = new List<DevoirCSharp.Models.Approvisionnement>();
+    private List<Fournisseur> fournisseurs = new List<Fournisseur>();
+    private List<Article> articles = new List<Article>();
+    private bool afficherFormulaireAjout = false;
+    private DevoirCSharp.Models.Approvisionnement nouvelApprovisionnement = new DevoirCSharp.Models.Approvisionnement();
+    private int nouvelArticleId;
+    private int quantite = 1;
+    private decimal prixUnitaire = 0;
+    private decimal montantTotal => nouvelApprovisionnement.Articles.Sum(a => a.Quantité * a.PrixUnitaire);
+
+    protected override void OnInitialized()
+    {
+        approvisionnements = ApprovisionnementService.ListerApprovisionnements();
+        fournisseurs = ApprovisionnementService.ObtenirFournisseurs();
+        articles = ApprovisionnementService.ObtenirArticles();
+    }
+
+    private void AfficherFormulaireAjout()
+    {
+        afficherFormulaireAjout = true;
+    }
+
+    private void AjouterArticle()
+    {
+        var article = articles.FirstOrDefault(a => a.Id == nouvelArticleId);
+        if (article != null)
+        {
+            nouvelApprovisionnement.Articles.Add(new Article
+            {
+                Id = article.Id,
+                Nom = article.Nom,
+                PrixUnitaire = prixUnitaire,
+                Quantité = quantite
+            });
+            quantite = 1;
+            prixUnitaire = 0;
+        }
+    }
+
+    private void RetirerArticle(Article article)
+    {
+        nouvelApprovisionnement.Articles.Remove(article);
+    }
+
+    private void EnregistrerApprovisionnement()
+    {
+        nouvelApprovisionnement.MontantTotal = montantTotal;
+        nouvelApprovisionnement.Fournisseur = fournisseurs.FirstOrDefault(f => f.Id == nouvelApprovisionnement.FournisseurId);
+        ApprovisionnementService.AjouterApprovisionnement(nouvelApprovisionnement);
+        afficherFormulaireAjout = false;
+        approvisionnements = ApprovisionnementService.ListerApprovisionnements();
+        nouvelApprovisionnement = new DevoirCSharp.Models.Approvisionnement();
+    }
+
+    private void Annuler()
+    {
+        afficherFormulaireAjout = false;
+        nouvelApprovisionnement = new DevoirCSharp.Models.Approvisionnement();
+    }
+
+    private void FiltrerApprovisionnements()
+    {
+        approvisionnements = ApprovisionnementService.RechercherApprovisionnementsParDate(dateDebut, dateFin);
+    }
+}
